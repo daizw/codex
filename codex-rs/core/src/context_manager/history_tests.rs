@@ -198,6 +198,12 @@ fn user_msg(text: &str) -> ResponseItem {
     }
 }
 
+fn user_msg_with_turn_id(text: &str, turn_id: &str) -> ResponseItem {
+    let mut message = user_msg(text);
+    message.set_turn_id_if_missing(turn_id);
+    message
+}
+
 fn user_input_text_msg(text: &str) -> ResponseItem {
     ResponseItem::Message {
         id: None,
@@ -954,6 +960,50 @@ fn drop_last_n_user_turns_preserves_prefix() {
         history.for_prompt(&modalities),
         vec![assistant_msg("session prefix item")]
     );
+}
+
+#[test]
+fn drop_last_n_user_turns_groups_steers_with_their_turn() {
+    let target_user = user_msg_with_turn_id("target", "turn-1");
+    let target_assistant = assistant_msg("target response");
+    let steered_user = user_msg_with_turn_id("initial prompt", "turn-2");
+    let progress = assistant_msg("tool progress");
+    let steer = user_msg_with_turn_id("steer", "turn-2");
+    let steered_assistant = assistant_msg("steered response");
+    let final_user = user_msg_with_turn_id("final prompt", "turn-3");
+    let final_assistant = assistant_msg("final response");
+    let mut history = create_history_with_items(vec![
+        target_user.clone(),
+        target_assistant.clone(),
+        steered_user,
+        progress,
+        steer,
+        steered_assistant,
+        final_user,
+        final_assistant,
+    ]);
+
+    history.drop_last_n_user_turns(/*num_turns*/ 2);
+
+    assert_eq!(history.raw_items(), &[target_user, target_assistant]);
+}
+
+#[test]
+fn drop_last_n_user_turns_keeps_legacy_message_boundaries() {
+    let first_user = user_msg("first prompt");
+    let first_assistant = assistant_msg("first response");
+    let second_user = user_msg("second prompt");
+    let second_assistant = assistant_msg("second response");
+    let mut history = create_history_with_items(vec![
+        first_user.clone(),
+        first_assistant.clone(),
+        second_user,
+        second_assistant,
+    ]);
+
+    history.drop_last_n_user_turns(/*num_turns*/ 1);
+
+    assert_eq!(history.raw_items(), &[first_user, first_assistant]);
 }
 
 #[test]

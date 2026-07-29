@@ -795,9 +795,21 @@ fn is_inter_agent_instruction_content(content: &[ContentItem]) -> bool {
 
 fn user_message_positions(items: &[ResponseItem]) -> Vec<usize> {
     let mut positions = Vec::new();
+    let mut previous_turn_id = None;
     for (idx, item) in items.iter().enumerate() {
         if is_user_turn_boundary(item) {
+            // Steering appends another user message to the active app-server turn. Group those
+            // messages by their durable turn ID so rollback keeps counting app-server turns.
+            // Legacy messages and inter-agent instruction boundaries retain their old behavior.
+            let turn_id = match item {
+                ResponseItem::Message { role, .. } if role == "user" => item.turn_id(),
+                _ => None,
+            };
+            if turn_id.is_some() && turn_id == previous_turn_id {
+                continue;
+            }
             positions.push(idx);
+            previous_turn_id = turn_id;
         }
     }
     positions
